@@ -1448,6 +1448,8 @@ class ImageEditingView(ft.Card):
                 if self._error_manager is not None:
                     self._error_manager.log_and_show("Error saving the mask data!", e)
                 return
+
+
         await self.on_mask_change(self._image_id, is_new_mask)
 
     def delete_mask(self):
