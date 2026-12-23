@@ -564,6 +564,8 @@ class ImageEditingView(ft.Card):
         gc.collect()
 
     def select_image(self, img_id, channel_id, seg_channel_id,reload=False):
+        print("Angeklickt:", img_id, channel_id)
+        print("Vorhandene IDs:", list(self._selected_images_visualise.keys()))
         if img_id is None or channel_id is None or seg_channel_id is None:
             return
         self.page.run_task(self.select_image_async, img_id, channel_id, seg_channel_id,reload)
@@ -872,7 +874,7 @@ class ImageEditingView(ft.Card):
                     self.page.update()
                     return
                 self._confidence_mask_data = await asyncio.to_thread(
-                    self._generate_confidence_mask,
+                    self._generate_confidence_mask_3D,
                     self._mask_data,
                 )
 
@@ -1939,40 +1941,52 @@ class ImageEditingView(ft.Card):
             "middle_confidence_ids": middle_confidence_ids,
             "high_confidence_ids": high_confidence_ids,
         }
-
     def _generate_confidence_mask_3D(self, data):
         from cellpose import dynamics
 
-        masks = data["masks"]
+        """
+        Generates a dashed confidence overlay for 2D and 3D segmentation masks.
+
+        For 3D masks, cells with the same cell_id are treated as one cell
+        across all Z-slices, regardless of spatial connectivity.
+        """
+
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+        masks = np.asarray(data["masks"])
         outlines = data["outlines"]
         flows = data["flows"]
 
         flow_threshold = 0.4
 
         def process_slice(mask_slice, flow_slice):
+            mask_slice = np.asarray(mask_slice)
             # Die beiden XY-Flow-Komponenten für diesen Slice
             dP = np.asarray(flow_slice)[:2]
 
-            errors, _ = dynamics.flow_error(mask_slice, dP)
-
             cell_ids = np.unique(mask_slice)
-            cell_ids = cell_ids[cell_ids > 0]
+            cell_ids = cell_ids[cell_ids > 0].astype(int)
 
             low_confidence_ids = []
             high_confidence_ids = []
+            # Index = Original-ID - 1, NaN = Zelle kommt in diesem Slice nicht vor
+            errors = np.full(cell_ids.max() if cell_ids.size else 0, np.nan)
 
-            for cell_id in cell_ids:
-                idx = int(cell_id) - 1
+            if cell_ids.size:
+                # flow_error braucht lückenlose IDs 1..N
+                relabeled = np.searchsorted(cell_ids, mask_slice) + 1
+                relabeled[mask_slice == 0] = 0
 
-                if idx >= len(errors):
-                    continue
+                slice_errors, _ = dynamics.flow_error(
+                    relabeled.astype(np.int32), dP, device=device
+                )
 
-                error = float(errors[idx])
-
-                if error > flow_threshold:
-                    low_confidence_ids.append(int(cell_id))
-                else:
-                    high_confidence_ids.append(int(cell_id))
+                for cell_id, error in zip(cell_ids, slice_errors):
+                    errors[cell_id - 1] = error
+                    if error > flow_threshold:
+                        low_confidence_ids.append(int(cell_id))
+                    else:
+                        high_confidence_ids.append(int(cell_id))
 
             low_overlay = self.create_dashed_mask(
                 mask_slice,
@@ -2001,9 +2015,7 @@ class ImageEditingView(ft.Card):
         saved_flows = np.asarray(flows[4])
 
         if masks.ndim == 2:
-            result = process_slice(masks, saved_flows)
-
-            overlay, low_ids, high_ids, errors = result
+            overlay, low_ids, high_ids, errors = process_slice(masks, saved_flows)
 
             return {
                 "masks": masks.copy(),
@@ -2021,8 +2033,7 @@ class ImageEditingView(ft.Card):
             errors_by_slice = []
 
             for z, mask_slice in enumerate(masks):
-                # Annahme: flows[4] hat die Form (3, Z, H, W)
-                # oder die Flow-Daten liegen in einer anderen Form vor.
+                # saved_flows hat die Form (3, Z, H, W): dy, dx, cellprob
                 flow_slice = saved_flows[:2, z]
 
                 overlay, low_ids, high_ids, errors = process_slice(
@@ -2046,6 +2057,7 @@ class ImageEditingView(ft.Card):
 
         else:
             raise ValueError(f"Unerwartete Maskenform: {masks.shape}")
+
 
     def _save_confidence_mask(self, img_id, seg_channel_id, confidence_data):
         path = self._get_confidence_mask_path(img_id, seg_channel_id)
@@ -2203,3 +2215,4 @@ class ImageEditingView(ft.Card):
         else:
             self._confidence_mask_image.visible = False
             self._confidence_mask_image.update()
+
