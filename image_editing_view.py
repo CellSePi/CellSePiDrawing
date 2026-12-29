@@ -2154,9 +2154,7 @@ class ImageEditingView(ft.Card):
             self,
             cell_id: int,
     ) -> None:
-        print("cell_id:", cell_id)
-        print("cell_id type:", type(cell_id))
-        print("cell_id shape:", np.asarray(cell_id).shape)
+
 
         img_id = self._image_id
         seg_channel_id = self._seg_channel_id
@@ -2189,13 +2187,25 @@ class ImageEditingView(ft.Card):
         outlines = np.asarray(self._mask_data["outlines"])
 
         # Zellpixel über das gesamte 3D-Volumen entfernen
-        cell_ids = np.asarray(cell_id)
+        if masks.ndim == 2:
+            # 2D: cell_id ist ein einzelner Integer
+            deleted_pixels = masks == int(cell_id)
 
-        deleted_pixels = np.isin(masks, cell_ids)
+            if outlines.shape == masks.shape:
+                deleted_pixels |= outlines == int(cell_id)
 
-        # Konturen nur berücksichtigen, wenn ihre Dimensionen passen
-        if outlines.shape == masks.shape:
-            deleted_pixels |= np.isin(outlines, cell_ids)
+        elif masks.ndim == 3:
+            cell_ids = np.asarray(cell_id)
+
+            deleted_pixels = np.isin(masks, cell_ids)
+
+            # Konturen nur berücksichtigen, wenn ihre Dimensionen passen
+            if outlines.shape == masks.shape:
+                deleted_pixels |= np.isin(outlines, cell_ids)
+
+        else:
+            raise ValueError(f"Unexpected mask dimensions: {masks.shape}")
+
 
         # Gestrichelte Confidence-Markierungen entfernen
         overlay[deleted_pixels] = 0
