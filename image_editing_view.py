@@ -2159,7 +2159,6 @@ class ImageEditingView(ft.Card):
         img_id = self._image_id
         seg_channel_id = self._seg_channel_id
 
-        #load confidence mask from memory if not already done (confidence_mask_data == None)
         confidence_path = self._get_confidence_mask_path(
             img_id, seg_channel_id
         )
@@ -2173,7 +2172,6 @@ class ImageEditingView(ft.Card):
             )
             self._confidence_mask_path = confidence_path
 
-
         if self._confidence_mask_data is None:
             return
 
@@ -2181,24 +2179,25 @@ class ImageEditingView(ft.Card):
         if overlay is None:
             return
 
-
         if self._mask_data is None:
             print("Please load segmentation mask.")
             return
 
-        masks = self._mask_data["masks"]
-        outlines = self._mask_data["outlines"]
+        masks = np.asarray(self._mask_data["masks"])
+        outlines = np.asarray(self._mask_data["outlines"])
 
-        #get deleted piixels
-        deleted_pixels = (
-                (masks == cell_id) | (outlines == cell_id)
-        )
+        # Zellpixel über das gesamte 3D-Volumen entfernen
+        deleted_pixels = masks == cell_id
 
-        #delete dashed lines
+        # Konturen nur berücksichtigen, wenn ihre Dimensionen passen
+        if outlines.shape == masks.shape:
+            deleted_pixels |= outlines == cell_id
+
+        # Gestrichelte Confidence-Markierungen entfernen
         overlay[deleted_pixels] = 0
+
         self._confidence_mask_data["overlay"] = overlay
 
-        # save updated mask
         await asyncio.to_thread(
             self._save_confidence_mask,
             img_id,
@@ -2206,7 +2205,6 @@ class ImageEditingView(ft.Card):
             self._confidence_mask_data,
         )
 
-        #update visible mask
         if self._confidence_mask_button.icon_color == ft.Colors.WHITE:
             await self._load_confidence_mask_image(
                 img_id,
