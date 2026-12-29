@@ -564,8 +564,7 @@ class ImageEditingView(ft.Card):
         gc.collect()
 
     def select_image(self, img_id, channel_id, seg_channel_id,reload=False):
-        print("Angeklickt:", img_id, channel_id)
-        print("Vorhandene IDs:", list(self._selected_images_visualise.keys()))
+
         if img_id is None or channel_id is None or seg_channel_id is None:
             return
         self.page.run_task(self.select_image_async, img_id, channel_id, seg_channel_id,reload)
