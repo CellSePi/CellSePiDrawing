@@ -1065,8 +1065,8 @@ class ImageEditingView(ft.Card):
             else:
                 # 3D-Image Case (with Z-Slices)
                 self._mask_data = {
-                    "masks": np.zeros((self._slider_2_5d.max + 1, image_height, image_width), dtype=np.uint16),
-                    "outlines": np.zeros((self._slider_2_5d.max + 1, image_height, image_width), dtype=np.uint16)
+                    "masks": np.zeros((int(self._slider_2_5d.max + 1), image_height, image_width), dtype=np.uint16),
+                    "outlines": np.zeros((int(self._slider_2_5d.max + 1), image_height, image_width), dtype=np.uint16)
                 }
 
         mask = self._mask_data["masks"]
