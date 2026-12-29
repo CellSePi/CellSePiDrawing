@@ -2157,7 +2157,7 @@ class ImageEditingView(ft.Card):
         print("cell_id:", cell_id)
         print("cell_id type:", type(cell_id))
         print("cell_id shape:", np.asarray(cell_id).shape)
-        print("masks shape:", masks.shape)
+
         img_id = self._image_id
         seg_channel_id = self._seg_channel_id
 
